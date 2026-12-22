@@ -167,9 +167,31 @@
     const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
     return [...e, ...n, ...h].map((id, i) => `${id}|${date}:d${i}`);
   }
+  // 上級：2026-12-24 以降の日は、前の2日の上級に出た種類を避ける（毎日同じ問いが続かないように）。過去の日（〜12-23）は今までの選び方のまま変えない
+  const HARD_FROM = "2026-12-24";
+  const DAY = 864e5, dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const hardOld = (date) => {
+    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date));
+    return pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
+  };
+  const hardMemo = new Map();
+  function hardKinds(date) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) return hardOld(date);
+    if (hardMemo.has(date)) return hardMemo.get(date);
+    // HARD_FROM から順に決める（前の日の結果を使うため）。同じ日付はいつも同じ結果になる
+    for (let ms = Date.parse(HARD_FROM); dayStr(ms) <= date; ms += DAY) {
+      const d = dayStr(ms);
+      if (hardMemo.has(d)) continue;
+      const prev = [...hardKinds(dayStr(ms - DAY)), ...hardKinds(dayStr(ms - 2 * DAY))];
+      const dh = dailyTags(d)[4].split("|")[0], R = rng(seedOf("hard:" + d)), pool = kindsOf(2).filter((x) => x !== dh);
+      const fresh = pool.filter((x) => !prev.includes(x)), h = pickN(R, fresh, 3);
+      if (h.length < 3) h.push(...pickN(R, pool.filter((x) => !h.includes(x)), 3 - h.length));
+      hardMemo.set(d, h);
+    }
+    return hardMemo.get(date);
+  }
   function hardTags(date) {
-    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
-    return h.map((id, i) => `${id}|${date}:h${i}`);
+    return hardKinds(date).map((id, i) => `${id}|${date}:h${i}`);
   }
 
   const IRH = { KINDS, BY, GROUPS, GRP_OF, GRP_WHY, LV, SRC, MEDIA, AS_OF, LIMIT, thresholdOf, paidOf, deductOf, grpOf, kindsOf, groupsOf, seedOf, rng, make, keyOf, dailyTags, hardTags, pickN };
